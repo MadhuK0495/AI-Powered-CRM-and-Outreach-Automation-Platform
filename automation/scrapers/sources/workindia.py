@@ -93,8 +93,18 @@ def _experience(job: dict) -> "tuple[str, Optional[int]]":
             return f"{months:g} months", int(months // 12)
         req = req.get("description")
     text = _text(req)
+
     if "month" in text.lower():
-        return text, 0
+        import re
+
+        match = re.search(r"(\d+(?:\.\d+)?)\s*months?", text.lower())
+
+        if match:
+            months = float(match.group(1))
+            return text, int(months // 12)
+
+        return text, None
+
     parsed = normalize_experience(text)
     return text, parsed[0] if parsed else None
 

@@ -4,7 +4,7 @@ import pytest
 
 from automation.scrapers import registry
 from automation.scrapers.base import AccessDeniedError, SelectorNotFoundError
-from automation.scrapers.sources.workindia import WorkIndiaScraper
+from automation.scrapers.sources.workindia import WorkIndiaScraper, _experience
 
 
 def scraper():
@@ -42,6 +42,20 @@ def test_parse_matches_ingest_schema():
     assert record["experience_text"] == "6 months"
     assert all(isinstance(v, str) for v in record.values())
 
+@pytest.mark.parametrize(
+    "experience_text, expected_years",
+    [
+        ("6 months", 0),
+        ("18 months", 1),
+        ("24 months", 2),
+        ("1 year", 1),
+        ("2 years", 2),
+    ],
+)
+def test_experience_text_months_and_years(experience_text, expected_years):
+    result = _experience(job(experienceRequirements=experience_text))
+
+    assert result == (experience_text, expected_years)
 
 def test_skips_senior_and_duplicates():
     senior = job(url="/jobs/x/", experienceRequirements="3 - 5 years")
