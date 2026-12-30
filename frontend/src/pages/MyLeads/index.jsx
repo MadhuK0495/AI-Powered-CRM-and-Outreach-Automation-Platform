@@ -75,6 +75,13 @@ export default function MyLeadsPage({ currentUser }) {
   const [statusFilter, setStatusFilter] = useState('all')
 
   const loadAssignedLeads = useCallback(async () => {
+    if (!me?.id) {
+      setLeads([])
+      setError('Unable to identify the signed-in user. Please log in again.')
+      setLoading(false)
+      return
+    }
+
     setLoading(true)
     setError(null)
     setUsingOfflineSamples(false)
