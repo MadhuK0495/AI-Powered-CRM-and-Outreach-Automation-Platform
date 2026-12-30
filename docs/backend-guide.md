@@ -181,3 +181,7 @@ The endpoint supports these optional query parameters:
 - User-provided filter values are passed through parameterized SQL queries.
 - Sort column names and directions are selected only from predefined allowlists.
 - Never interpolate raw user input into SQL statements.
+
+## WorkIndia Scraper (BE-64)
+
+`automation/scrapers/sources/workindia.py` reads schema.org `JobPosting` JSON-LD from the fresher listing page, checks `robots.txt` first, and stops on 403, 429 or CAPTCHA.
