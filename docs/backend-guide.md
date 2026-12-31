@@ -185,3 +185,23 @@ The endpoint supports these optional query parameters:
 ## WorkIndia Scraper (BE-64)
 
 `automation/scrapers/sources/workindia.py` reads schema.org `JobPosting` JSON-LD from the fresher listing page, checks `robots.txt` first, and stops on 403, 429 or CAPTCHA.
+
+## GitHub Hiring Scraper (BE-90)
+
+`automation/scrapers/sources/github_hiring.py` extracts job listings
+from public GitHub hiring repositories, including company name, job
+role, description, experience, location, and application URL.
+
+The scraper is registered as `github_hiring` in the approved-source
+registry and is disabled by default in the database seed configuration.
+
+It handles rate limits, access-denied responses, network timeouts,
+invalid HTML, and non-GitHub URLs.
+
+### Verification
+
+- GitHub hiring scraper: 16 tests passed.
+- Automation test suite: 178 passed, 44 skipped.
+- No test failures.
+- PostgreSQL integration tests remain unverified because the local
+  database environment is unavailable.
