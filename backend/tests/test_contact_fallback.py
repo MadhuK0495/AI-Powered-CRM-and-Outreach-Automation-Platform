@@ -155,4 +155,38 @@ def test_uses_institute_public_portal_email(mock_transaction):
     assert result["source"] == "official_stored_email"
 
     link_query = cursor.execute.call_args_list[-1].args[0]
-    assert "INSERT INTO opportunity_contacts" in link_query
+    assert "INSERT INTO opportunity_contacts" in link_query
+
+
+@patch("backend.app.services.contact_fallback.transaction")
+def test_sets_needs_research_when_no_email_available(mock_transaction):
+    conn, cursor = create_mock_db()
+    mock_transaction.return_value.__enter__.return_value = conn
+
+    opportunity_id = uuid4()
+    organization_id = uuid4()
+
+    cursor.fetchone.side_effect = [
+        (organization_id,),
+        None,
+        None,
+    ]
+
+    result = resolve_contact_fallback(str(opportunity_id))
+
+    assert result == {
+        "status": "needs_research",
+        "contact_id": None,
+        "email": None,
+        "provenance": None,
+        "source": None,
+    }
+
+    executed_queries = [
+        call.args[0] for call in cursor.execute.call_args_list
+    ]
+    assert any("SET status = 'needs_research'" in q for q in executed_queries)
+    assert not any(
+        "INSERT INTO opportunity_contacts" in q for q in executed_queries
+    )
+    assert cursor.execute.call_args_list[-1].args[1] == (opportunity_id,)

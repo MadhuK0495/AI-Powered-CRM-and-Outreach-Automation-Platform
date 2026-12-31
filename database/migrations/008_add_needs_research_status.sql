@@ -1,6 +1,8 @@
 -- Migration: 008_add_needs_research_status.sql
 -- Description: Adds needs_research to allowed opportunity statuses
 
+BEGIN;
+
 ALTER TABLE opportunities
 DROP CONSTRAINT IF EXISTS opportunities_status_check;
 
@@ -18,3 +20,5 @@ CHECK (
         'closed'
     )
 );
+
+COMMIT;
