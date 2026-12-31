@@ -56,8 +56,8 @@ def test_parse_matches_ingest_schema():
         ("13 months", 13 / 12),
         ("18 months", 1.5),
         ("24 months", 2),
-        ("12-18 months", 1),
-        ("6 months - 2 years", 0.5),
+        ("12-18 months", 1.5),
+        ("6 months - 2 years", 2),
         ("1 year 6 months", 1.5),
         ("1.5 years", 1.5),
         ("1 year", 1),
@@ -126,7 +126,7 @@ def test_runs_through_registry(monkeypatch):
 
 @pytest.mark.parametrize(
     "requirement, kept",
-    [("more than 1 year", 0), ("over 12 months", 0), ("up to 2 years", 1), ("1+ years", 0), ("12+ months", 0),
+    [("more than 1 year", 0), ("over 12 months", 0), ("up to 2 years", 0), ("1+ years", 0), ("12+ months", 0),
      ("1 year or more", 0), ("1 year", 1), ("6+ months", 1),
      ("at least 1 year", 0), ("minimum 1 year", 0), ("min 1 year", 0), ("at least 12 months", 0),
      ("at least 6 months", 1), ("minimum 0 years", 1)],
@@ -193,3 +193,13 @@ def test_no_requests_after_rate_limit(monkeypatch):
     count = len(requested)
     assert instance.run() == []
     assert len(requested) == count
+
+
+@pytest.mark.parametrize(
+    "requirement, kept",
+    [("12-18 months", 0), ("12\u201318 months", 0), ("1-2 years", 0), ("0-2 years", 0),
+     ("6 months - 1 year", 1), ("0-12 months", 1),
+     ("Fresher to 2 years", 0), ("Two years", 0), ("one to two years", 0), ("one year", 1)],
+)
+def test_filters_ranges_by_maximum(requirement, kept):
+    assert len(scraper().parse(page(job(experienceRequirements=requirement)))) == kept

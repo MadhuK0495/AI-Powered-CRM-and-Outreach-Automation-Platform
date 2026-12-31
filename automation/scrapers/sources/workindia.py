@@ -85,7 +85,7 @@ def _salary(job: dict) -> str:
 
 
 def _experience(job: dict) -> "tuple[str, Optional[float]]":
-    """Returns (text, minimum years), keeping part years so 13 months is more than 1 year."""
+    """Returns (text, highest years asked for). Ranges use the upper bound; part years are kept."""
     req = job.get("experienceRequirements")
     if isinstance(req, dict):
         months = req.get("monthsOfExperience")
@@ -96,7 +96,7 @@ def _experience(job: dict) -> "tuple[str, Optional[float]]":
         req = req.get("description")
     text = _text(req)
     parsed = normalize_experience(text)
-    return text, parsed[0] if parsed else None
+    return text, parsed[1] if parsed else None
 
 
 class WorkIndiaScraper(BaseScraper):
@@ -161,12 +161,12 @@ class WorkIndiaScraper(BaseScraper):
                 continue
             url = urljoin(self.base_url, link)
             usable += 1
-            experience_text, min_years = _experience(job)
+            experience_text, max_years = _experience(job)
             # "1+ years", "at least 1 year" etc. can mean more than one year, so exclude them.
             above = re.search(
                 r"\+|\b(?:more than|over|above|or more|plus|at least|minimum|min)\b", experience_text.lower()
             )
-            if min_years is not None and (min_years > 1 or (above and min_years == 1)):
+            if max_years is not None and (max_years > 1 or (above and max_years == 1)):
                 continue
             record = {
                 "company_name": company,

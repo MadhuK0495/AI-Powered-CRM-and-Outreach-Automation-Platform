@@ -16,6 +16,10 @@ def _to_years(number: str, unit: Optional[str]) -> float:
     return int(value) if value.is_integer() else value
 
 
+_WORDS = "zero one two three four five six seven eight nine ten".split()
+_WORD_NUMBER = rf"\b({'|'.join(_WORDS)})\b(?=\s*(?:\+|-|–|to\b|years?|yrs?|months?))"
+
+
 def normalize_experience(raw_text: Optional[str]) -> Optional[Tuple[float, float]]:
     """
     Standardizes experience strings into (min_years, max_years).
@@ -31,8 +35,16 @@ def normalize_experience(raw_text: Optional[str]) -> Optional[Tuple[float, float
     if not cleaned:
         return None
 
-    if "fresher" in cleaned or "no experience" in cleaned:
+    # "two years" -> "2 years"
+    cleaned = re.sub(_WORD_NUMBER, lambda m: str(_WORDS.index(m[1])), cleaned)
+
+    if "no experience" in cleaned:
         return 0, 0
+
+    if "fresher" in cleaned:
+        # "Fresher to 2 years" accepts freshers but goes up to 2 years.
+        stated = re.findall(rf"{_NUMBER}\s*\+?\s*(years?|yrs?|months?|mths?|mos?\b)", cleaned)
+        return 0, max((_to_years(*quantity) for quantity in stated), default=0)
 
     # "1 year 6 months" is a single quantity.
     cleaned = re.sub(
