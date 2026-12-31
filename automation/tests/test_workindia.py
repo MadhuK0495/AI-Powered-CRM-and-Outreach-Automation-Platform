@@ -1,9 +1,15 @@
 import json
 
 import pytest
+import requests
 
 from automation.scrapers import registry
-from automation.scrapers.base import AccessDeniedError, SelectorNotFoundError
+from automation.scrapers.base import (
+    AccessDeniedError,
+    NetworkTimeoutError,
+    RateLimitedError,
+    SelectorNotFoundError,
+)
 from automation.scrapers.sources.workindia import WorkIndiaScraper, _experience
 
 
@@ -120,7 +126,68 @@ def test_runs_through_registry(monkeypatch):
 
 @pytest.mark.parametrize(
     "requirement, kept",
-    [("more than 1 year", 0), ("over 12 months", 0), ("up to 2 years", 1), ("1+ years", 1)],
+    [("more than 1 year", 0), ("over 12 months", 0), ("up to 2 years", 1), ("1+ years", 0), ("12+ months", 0),
+     ("1 year or more", 0), ("1 year", 1), ("6+ months", 1)],
 )
 def test_filters_experience_wording(requirement, kept):
     assert len(scraper().parse(page(job(experienceRequirements=requirement)))) == kept
+
+
+def fake_site(monkeypatch, robots=(200, ""), listing=(200, "")):
+    """Serves fake responses and returns the list of requested URLs."""
+    requested = []
+
+    def get(url, **kwargs):
+        requested.append(url)
+        result = robots if url.endswith("/robots.txt") else listing
+        if isinstance(result, Exception):
+            raise result
+        response = requests.Response()
+        response.status_code = result[0]
+        response._content = result[1].encode()
+        return response
+
+    monkeypatch.setattr("requests.get", get)
+    monkeypatch.setattr(WorkIndiaScraper, "human_delay", lambda self, *args: None)
+    return requested
+
+
+def test_robots_disallow_stops_before_listing_request(monkeypatch):
+    requested = fake_site(monkeypatch, robots=(200, "User-agent: *\nDisallow: /"))
+    with pytest.raises(AccessDeniedError):
+        scraper().fetch("https://www.workindia.in")
+    assert scraper().run() == []
+    assert all(url.endswith("/robots.txt") for url in requested)
+
+
+@pytest.mark.parametrize("blocked", ["robots", "listing"])
+@pytest.mark.parametrize(
+    "status, error", [(401, AccessDeniedError), (403, AccessDeniedError), (429, RateLimitedError)]
+)
+def test_blocking_status_stops_scraper(monkeypatch, blocked, status, error):
+    requested = fake_site(monkeypatch, **{blocked: (status, "")})
+    with pytest.raises(error):
+        scraper().fetch("https://www.workindia.in")
+    assert len(requested) == (1 if blocked == "robots" else 2)
+
+    instance = scraper()
+    assert instance.run() == []
+    assert instance.is_rate_limited is (status == 429)
+
+
+@pytest.mark.parametrize("slow", ["robots", "listing"])
+def test_network_timeout_stops_scraper(monkeypatch, slow):
+    requested = fake_site(monkeypatch, **{slow: requests.Timeout()})
+    with pytest.raises(NetworkTimeoutError):
+        scraper().fetch("https://www.workindia.in")
+    assert len(requested) == (1 if slow == "robots" else 2)
+    assert scraper().run() == []
+
+
+def test_no_requests_after_rate_limit(monkeypatch):
+    requested = fake_site(monkeypatch, listing=(429, ""))
+    instance = scraper()
+    instance.run()
+    count = len(requested)
+    assert instance.run() == []
+    assert len(requested) == count
