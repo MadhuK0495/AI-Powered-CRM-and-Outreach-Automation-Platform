@@ -1,3 +1,30 @@
+/**
+ * Scraper run logs API client (FE-44).
+ *
+ * BACKEND STATUS: the runs endpoint is NOT available yet. Until it ships, the
+ * runs shown are GENERATED SAMPLE DATA, not real scraper history.
+ *
+ * Requested backend contract (admin-only, same family as /admin/sources):
+ *   GET /admin/sources/{key}/runs?limit=20
+ *   -> { items: Run[] }   newest run first
+ *   Run = { id, status, started_at, finished_at, records_ingested,
+ *           error_snapshot, correlation_id }
+ *     status            running | completed | failed | retrying
+ *     finished_at       null while the run is still going
+ *     records_ingested  integer or null
+ *     duration_seconds  optional; if missing, null or empty it is calculated
+ *                       from started_at and finished_at
+ *     error_snapshot    null, or { category, failed_step, message } with the
+ *                       message already redacted by the backend
+ *
+ * Same mock / fallback pattern as Users, Error Center and Admin Settings:
+ *  - VITE_USE_MOCKS=true: sample runs are served and NO request is made.
+ *  - Otherwise the endpoint is tried. When the backend is not there (network
+ *    error, HTTP 404, 501, 502, 503, 504) sample runs are used. Other errors
+ *    (401, 403, 500) are not hidden and are passed on.
+ *  - The fallback also applies in production. `usedMock` is true for sample
+ *    data, and callers must tell the user.
+ */
 import { apiClient } from './client'
 import { isBackendUnavailable } from './adminSettings'
 
@@ -7,17 +34,22 @@ const mocksEnabled = () => import.meta.env.VITE_USE_MOCKS === 'true'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+// Number(null) and Number('') are both 0, so blank values are ruled out first.
+function toFiniteNumber(value) {
+  if (value === null || value === undefined || value === '') return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
 function normalizeRun(raw, index) {
   const snapshot = raw.error_snapshot ?? raw.error ?? null
-  const rawRecords = raw.records_ingested ?? raw.records ?? null
-  const records = rawRecords === null ? Number.NaN : Number(rawRecords)
   return {
     id: String(raw.id ?? `run-${index}`),
     status: raw.status || 'completed',
     started_at: raw.started_at ?? null,
     finished_at: raw.finished_at ?? null,
-    duration_seconds: Number.isFinite(Number(raw.duration_seconds)) ? Number(raw.duration_seconds) : null,
-    records_ingested: Number.isFinite(records) ? records : null,
+    duration_seconds: toFiniteNumber(raw.duration_seconds),
+    records_ingested: toFiniteNumber(raw.records_ingested ?? raw.records),
     correlation_id: raw.correlation_id ?? null,
     error_snapshot: snapshot
       ? {
@@ -29,6 +61,7 @@ function normalizeRun(raw, index) {
   }
 }
 
+// SAMPLE DATA ONLY: invented in the browser, not scraper history.
 const MOCK_ANCHOR = Date.UTC(2026, 11, 29, 12, 0, 0)
 const SIX_HOURS = 6 * 60 * 60 * 1000
 

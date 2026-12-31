@@ -6,6 +6,8 @@ import { listSourceRuns } from '../../api/scraperLogs'
 
 const DEFAULT_POLL_MS = 30000
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
 const STATUS_BADGES = {
   completed: { label: 'Completed', variant: 'success' },
   failed: { label: 'Failed', variant: 'danger' },
@@ -188,11 +190,19 @@ function DrawerBody({ source, onClose, pollIntervalMs }) {
     return () => clearInterval(timer)
   }, [autoRefresh, pollIntervalMs])
 
-  // Focus moves into the drawer and goes back to the "View Logs" button on close.
+  // Focus moves into the drawer, stays there while it is open, and goes back to
+  // the "View Logs" button on close.
   useEffect(() => {
     const opener = document.activeElement
-    if (panelRef.current) panelRef.current.focus()
+    const panel = panelRef.current
+    panel.focus()
+    const keepInside = (event) => {
+      if (!panel.contains(event.target)) panel.focus()
+    }
+    document.addEventListener('focusin', keepInside)
     return () => {
+      // Stop trapping before handing focus back to the opener.
+      document.removeEventListener('focusin', keepInside)
       if (opener && typeof opener.focus === 'function') opener.focus()
     }
   }, [])
@@ -200,6 +210,21 @@ function DrawerBody({ source, onClose, pollIntervalMs }) {
   useEffect(() => {
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') onClose()
+      if (event.key !== 'Tab') return
+      const items = Array.from(panelRef.current.querySelectorAll(FOCUSABLE))
+      if (items.length === 0) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      // index is -1 on the panel itself, or when the focused control was
+      // disabled or removed (Refresh while loading, Retry after a click).
+      const index = items.indexOf(document.activeElement)
+      if (event.shiftKey && index <= 0) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && (index === -1 || index === items.length - 1)) {
+        event.preventDefault()
+        first.focus()
+      }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
@@ -265,7 +290,7 @@ function DrawerBody({ source, onClose, pollIntervalMs }) {
             />
             Auto-refresh
           </label>
-          {updatedAt && (
+          {updatedAt && !usingMock && (
             <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
               Updated {updatedAt.toLocaleTimeString('en-IN')}
             </span>
@@ -284,7 +309,8 @@ function DrawerBody({ source, onClose, pollIntervalMs }) {
               color: 'var(--color-primary)',
             }}
           >
-            Showing sample data because mock mode is on or the backend could not be reached.
+            <strong>Showing sample data, not real scraper history.</strong> Mock mode is on or the backend could
+            not be reached.
           </div>
         )}
 

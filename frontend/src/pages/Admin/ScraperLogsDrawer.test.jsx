@@ -7,6 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import ScraperLogsDrawer from './ScraperLogsDrawer'
 import Sources from './Sources'
 import { resetMockAdminSettings } from '../../api/adminSettings'
+import { listSourceRuns } from '../../api/scraperLogs'
 
 const SOURCE = { key: 'internshala', name: 'Internshala' }
 
@@ -110,6 +111,54 @@ describe('FE-44 ScraperLogsDrawer with the backend', () => {
     expect(within(list).getByText('1h 05m')).toBeTruthy()
     expect(within(list).getByText('Failed')).toBeTruthy()
     expect(within(list).getAllByText('—').length).toBeGreaterThanOrEqual(1)
+  })
+
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+    ['an empty string', ''],
+  ])('derives the duration from the timestamps when duration_seconds is %s', async (_, value) => {
+    stubRuns([{ ...RUNS[0], duration_seconds: value }])
+    await openDrawer()
+    const summary = screen.getByRole('region', { name: 'Last run' })
+    expect(within(summary).getByText('2m 14s')).toBeTruthy()
+    expect(within(summary).queryByText('0s')).toBeNull()
+  })
+
+  it('keeps a duration_seconds of 0 sent by the backend', async () => {
+    stubRuns([{ ...RUNS[0], duration_seconds: 0 }])
+    const { items } = await listSourceRuns(SOURCE.key)
+    expect(items[0].duration_seconds).toBe(0)
+  })
+
+  it('wraps Tab and Shift+Tab inside the drawer', async () => {
+    stubRuns()
+    await openDrawer()
+    const dialog = screen.getByRole('dialog')
+    const first = screen.getByRole('button', { name: 'Close scraper logs' })
+    const last = screen.getByRole('checkbox', { name: 'Auto-refresh' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' }).disabled).toBe(false))
+
+    // Shift+Tab from the panel itself, where focus starts, goes to the last control.
+    expect(document.activeElement).toBe(dialog)
+    fireEvent.keyDown(document.activeElement, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(last)
+
+    fireEvent.keyDown(last, { key: 'Tab' })
+    expect(document.activeElement).toBe(first)
+
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(last)
+  })
+
+  it('brings focus back if it lands outside the open drawer', async () => {
+    stubRuns()
+    const outside = document.createElement('button')
+    document.body.appendChild(outside)
+    await openDrawer()
+    outside.focus()
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true)
+    outside.remove()
   })
 
   it('shows the error snapshot of a failed run', async () => {
@@ -239,7 +288,8 @@ describe('FE-44 mock and fallback behaviour', () => {
     const spy = vi.fn()
     vi.stubGlobal('fetch', spy)
     await openDrawer()
-    expect(screen.getByText(/Showing sample data/)).toBeTruthy()
+    expect(screen.getByText(/Showing sample data, not real scraper history/)).toBeTruthy()
+    expect(screen.queryByText(/^Updated /)).toBeNull()
     expect(within(screen.getByRole('list', { name: 'Run history' })).getAllByRole('listitem')).toHaveLength(8)
     expect(screen.getAllByRole('group', { name: 'Error snapshot' }).length).toBeGreaterThanOrEqual(1)
     expect(spy).not.toHaveBeenCalled()
