@@ -116,3 +116,11 @@ def test_runs_through_registry(monkeypatch):
 
     for field in ("title", "company_name", "location", "salary_text", "experience_text", "source_url"):
         assert record[field]
+
+
+@pytest.mark.parametrize(
+    "requirement, kept",
+    [("more than 1 year", 0), ("over 12 months", 0), ("up to 2 years", 1), ("1+ years", 1)],
+)
+def test_filters_experience_wording(requirement, kept):
+    assert len(scraper().parse(page(job(experienceRequirements=requirement)))) == kept

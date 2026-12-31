@@ -18,6 +18,11 @@ from automation.scrapers.normalizer import normalize_experience
         ("6 months to 2 years", (0.5, 2)),
         ("1 year 6 months", (1.5, 1.5)),
         ("1.5 years", (1.5, 1.5)),
+        ("6 mos", (0.5, 0.5)),
+        ("1 yr 6 mths", (1.5, 1.5)),
+        ("up to 2 years", (0, 2)),
+        ("upto 18 months", (0, 1.5)),
+        ("less than 1 year", (0, 1)),
     ],
 )
 def test_normalize_experience(text, expected):

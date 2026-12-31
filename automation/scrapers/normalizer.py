@@ -8,11 +8,11 @@ import re
 from typing import Optional, Tuple, Dict, Any
 
 _NUMBER = r"(\d+(?:\.\d+)?)"
-_UNIT = r"(years?|yrs?|months?)?"
+_UNIT = r"(years?|yrs?|months?|mths?|mos?\b)?"
 
 
 def _to_years(number: str, unit: Optional[str]) -> float:
-    value = float(number) / 12 if unit and unit.startswith("month") else float(number)
+    value = float(number) / 12 if unit and unit.startswith("m") else float(number)
     return int(value) if value.is_integer() else value
 
 
@@ -36,7 +36,7 @@ def normalize_experience(raw_text: Optional[str]) -> Optional[Tuple[float, float
 
     # "1 year 6 months" is a single quantity.
     cleaned = re.sub(
-        r"(\d+)\s*(?:years?|yrs?)\s*(?:and\s*|,\s*)?(\d+)\s*months?",
+        r"(\d+)\s*(?:years?|yrs?)\s*(?:and\s*|,\s*)?(\d+)\s*(?:months?|mths?|mos?\b)",
         lambda m: f"{int(m[1]) + int(m[2]) / 12} years",
         cleaned,
     )
@@ -54,6 +54,9 @@ def normalize_experience(raw_text: Optional[str]) -> Optional[Tuple[float, float
         return (minimum, maximum) if minimum <= maximum else None
 
     single_match = re.search(rf"{_NUMBER}\s*\+?\s*{_UNIT}", cleaned)
+
+    if single_match and re.search(r"\b(?:up\s*to|less than)\b", cleaned[: single_match.start()]):
+        return 0, _to_years(*single_match.groups())
 
     if single_match:
         value = _to_years(*single_match.groups())

@@ -162,7 +162,9 @@ class WorkIndiaScraper(BaseScraper):
             url = urljoin(self.base_url, link)
             usable += 1
             experience_text, min_years = _experience(job)
-            if min_years is not None and min_years > 1:
+            # "more than 1 year" has a minimum of 1 but still excludes one-year candidates.
+            above = re.search(r"\b(?:more than|over|above)\b", experience_text.lower())
+            if min_years is not None and (min_years > 1 or (above and min_years == 1)):
                 continue
             record = {
                 "company_name": company,
