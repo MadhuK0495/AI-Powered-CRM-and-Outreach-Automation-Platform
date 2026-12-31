@@ -82,31 +82,37 @@ def _salary(job: dict) -> str:
     return result["normalized"] if result else ""
 
 
-def _experience(job: dict) -> "tuple[str, Optional[int]]":
-    """Returns (text, minimum years). Months are converted here: the normalizer reads them as years."""
+def _minimum_years(text: str) -> Optional[float]:
+    """Minimum years required. Handles months, which the normalizer reads as years."""
+    lowered = text.lower()
+    if "month" not in lowered and not re.search(r"\d\.\d", lowered):
+        parsed = normalize_experience(text)
+        return parsed[0] if parsed else None
+
+    first = re.search(r"(\d+(?:\.\d+)?)\s*\+?\s*(year|yr|month)?", lowered)
+    if not first:
+        return None
+    # In "12-18 months" the unit follows the second number.
+    unit = first.group(2) or next(iter(re.findall(r"year|yr|month", lowered[first.end():])), None)
+    value = float(first.group(1))
+    if unit == "month":
+        return value / 12
+    extra = re.match(r"s?\s*(?:and\s*|,\s*)?(\d+)\s*month", lowered[first.end():])
+    return value + int(extra.group(1)) / 12 if extra else value
+
+
+def _experience(job: dict) -> "tuple[str, Optional[float]]":
+    """Returns (text, minimum years), keeping part years so 13 months is more than 1 year."""
     req = job.get("experienceRequirements")
     if isinstance(req, dict):
         months = req.get("monthsOfExperience")
         if isinstance(months, (int, float)):
             if months == 0:
                 return "Fresher", 0
-            return f"{months:g} months", int(months // 12)
+            return f"{months:g} months", months / 12
         req = req.get("description")
     text = _text(req)
-
-    if "month" in text.lower():
-        import re
-
-        match = re.search(r"(\d+(?:\.\d+)?)\s*months?", text.lower())
-
-        if match:
-            months = float(match.group(1))
-            return text, int(months // 12)
-
-        return text, None
-
-    parsed = normalize_experience(text)
-    return text, parsed[0] if parsed else None
+    return text, _minimum_years(text)
 
 
 class WorkIndiaScraper(BaseScraper):

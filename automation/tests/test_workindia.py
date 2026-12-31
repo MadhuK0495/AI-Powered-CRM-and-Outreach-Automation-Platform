@@ -45,9 +45,15 @@ def test_parse_matches_ingest_schema():
 @pytest.mark.parametrize(
     "experience_text, expected_years",
     [
-        ("6 months", 0),
-        ("18 months", 1),
+        ("6 months", 0.5),
+        ("12 months", 1),
+        ("13 months", 13 / 12),
+        ("18 months", 1.5),
         ("24 months", 2),
+        ("12-18 months", 1),
+        ("6 months - 2 years", 0.5),
+        ("1 year 6 months", 1.5),
+        ("1.5 years", 1.5),
         ("1 year", 1),
         ("2 years", 2),
     ],
@@ -55,7 +61,14 @@ def test_parse_matches_ingest_schema():
 def test_experience_text_months_and_years(experience_text, expected_years):
     result = _experience(job(experienceRequirements=experience_text))
 
-    assert result == (experience_text, expected_years)
+    assert result == (experience_text, pytest.approx(expected_years))
+
+
+@pytest.mark.parametrize("months, kept", [(12, 1), (13, 0), (18, 0), (24, 0)])
+def test_filters_jobs_requiring_more_than_one_year(months, kept):
+    for requirement in ({"monthsOfExperience": months}, f"{months} months"):
+        assert len(scraper().parse(page(job(experienceRequirements=requirement)))) == kept
+
 
 def test_skips_senior_and_duplicates():
     senior = job(url="/jobs/x/", experienceRequirements="3 - 5 years")
