@@ -1,4 +1,3 @@
-
 """Offline unit tests for GitHub hiring scraper (BE-90)."""
 
 from pathlib import Path
@@ -188,3 +187,171 @@ def test_rate_limit_halts_scraper(scraper):
             assert scraper.is_rate_limited is True
             assert scraper.run() == []
             assert mock_fetch.call_count == 1
+
+
+# ---------------------------------------------------------
+# Experience parsing tests - PR #7 review
+# ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("1+ years", (1, None)),
+        ("2 years of experience", (2, 2)),
+        ("", (None, None)),
+        ("   ", (None, None)),
+        ("Not specified", (None, None)),
+        ("N/A", (None, None)),
+        (None, (None, None)),
+        ("Fresher", (0, 0)),
+        ("0-2 years", (0, 2)),
+        ("2 to 4 years", (2, 4)),
+        ("5-2 years", (None, None)),
+        ("6 months", (None, None)),
+        ("Level 2", (None, None)),
+    ],
+)
+def test_experience_parsing_formats(scraper, text, expected):
+    assert scraper.extract_experience(text) == expected
+
+
+# ---------------------------------------------------------
+# Repository URL validation tests - PR #7 review
+# ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com",
+        "https://github.com/",
+        "https://github.com/example",
+        "http://github.com/example/hiring",
+        "https://github.com/example/hiring/issues",
+        "https://github.com/example/hiring?tab=readme",
+    ],
+)
+def test_invalid_repository_urls(scraper, url):
+    with patch("requests.Session.get") as mock_get:
+        with pytest.raises(AccessDeniedError):
+            scraper.fetch(url)
+
+        mock_get.assert_not_called()
+
+
+# ---------------------------------------------------------
+# Raw README fetching regression test
+# ---------------------------------------------------------
+
+
+def test_fetch_uses_raw_readme_url(scraper, sample_html):
+    with patch("requests.Session.get") as mock_get:
+        response = MagicMock()
+        response.status_code = 200
+        response.headers = {}
+        response.text = sample_html
+        mock_get.return_value = response
+
+        assert scraper.fetch(scraper.base_url) == sample_html
+
+        assert mock_get.call_args.args[0] == (
+            "https://raw.githubusercontent.com/"
+            "example/hiring/HEAD/README.md"
+        )
+
+        assert mock_get.call_count == 1
+
+        assert (
+            mock_get.call_args.kwargs["allow_redirects"]
+            is False
+        )
+
+
+# ---------------------------------------------------------
+# Repeated company name regression test
+# ---------------------------------------------------------
+
+
+def test_repeated_company_name(scraper):
+    html = """
+    <table>
+        <tr>
+            <th>Company</th>
+            <th>Role</th>
+            <th>Location</th>
+        </tr>
+        <tr>
+            <td>Example Company</td>
+            <td>Software Engineer</td>
+            <td>Bengaluru</td>
+        </tr>
+        <tr>
+            <td>↳</td>
+            <td>Backend Developer</td>
+            <td>Remote</td>
+        </tr>
+    </table>
+    """
+
+    jobs = scraper.parse(html)
+
+    assert len(jobs) == 2
+
+    assert (
+        jobs[0]["organization_name"]
+        == "Example Company"
+    )
+
+    assert (
+        jobs[1]["organization_name"]
+        == "Example Company"
+    )
+
+    assert jobs[1]["title"] == "Backend Developer"
+    assert jobs[1]["location"] == "Remote"
+
+
+# ---------------------------------------------------------
+# Closed job filtering regression test
+# ---------------------------------------------------------
+
+
+def test_closed_jobs_are_skipped(scraper):
+    html = """
+    <table>
+        <tr>
+            <th>Company</th>
+            <th>Role</th>
+            <th>Application</th>
+        </tr>
+        <tr>
+            <td>Example Company</td>
+            <td>Software Engineer</td>
+            <td>
+                <a href="https://example.com/apply">
+                    Apply
+                </a>
+            </td>
+        </tr>
+        <tr>
+            <td>Another Company</td>
+            <td>Backend Developer</td>
+            <td>🔒</td>
+        </tr>
+    </table>
+    """
+
+    jobs = scraper.parse(html)
+
+    assert len(jobs) == 1
+
+    assert (
+        jobs[0]["organization_name"]
+        == "Example Company"
+    )
+
+    assert (
+        jobs[0]["source_url"]
+        == "https://example.com/apply"
+    )

@@ -189,19 +189,50 @@ The endpoint supports these optional query parameters:
 ## GitHub Hiring Scraper (BE-90)
 
 `automation/scrapers/sources/github_hiring.py` extracts job listings
-from public GitHub hiring repositories, including company name, job
-role, description, experience, location, and application URL.
+from public GitHub hiring repositories.
+
+### Repository Configuration
 
 The scraper is registered as `github_hiring` in the approved-source
 registry and is disabled by default in the database seed configuration.
 
-It handles rate limits, access-denied responses, network timeouts,
-invalid HTML, and non-GitHub URLs.
+The default repository URL is:
+
+https://github.com/SimplifyJobs/New-Grad-Positions
+
+The repository URL is configured through the `base_url` field in
+the `sources` table.
+
+Only public HTTPS GitHub repository URLs in the following format
+are supported:
+
+https://github.com/owner/repository
+
+The scraper retrieves the raw README.md from the configured
+repository and extracts supported HTML job tables.
+
+The seed configuration corrects legacy GitHub homepage URLs
+while preserving custom repository URLs and existing enabled status.
+
+### Scraper Features
+
+- Extracts company name, job title, description, experience,
+  location, and application URL when available.
+- Handles repeated company names represented by arrow symbols.
+- Skips job listings marked as closed.
+- Rejects invalid GitHub repository URLs.
+- Handles rate limits, access-denied responses, network timeouts,
+  and unsupported HTML.
+- Supports experience formats such as `1+ years`,
+  `2 years of experience`, and `0-2 years`.
+- Returns unknown experience values for empty or unsupported formats.
 
 ### Verification
 
-- GitHub hiring scraper: 16 tests passed.
-- Automation test suite: 178 passed, 44 skipped.
+- GitHub hiring scraper: 38 tests passed.
+- Automation test suite: 200 passed, 44 skipped.
 - No test failures.
-- PostgreSQL integration tests remain unverified because the local
-  database environment is unavailable.
+- Live repository extraction: 632 job listings extracted.
+- Invalid company symbols: 0 detected.
+- PostgreSQL integration tests remain unverified because the
+  local database environment is unavailable.

@@ -1,4 +1,3 @@
-
 """GitHub hiring repository scraper (BE-90)."""
 
 import re
@@ -38,8 +37,15 @@ class HiringTableParser(HTMLParser):
 
         elif tag == "a" and self.cell is not None:
             href = dict(attrs).get("href")
+
             if href:
                 self.cell["links"].append(href)
+
+        elif tag == "img" and self.cell is not None:
+            alt = dict(attrs).get("alt", "")
+
+            if alt:
+                self.cell["text"] += f" {alt} "
 
         elif tag == "br" and self.cell is not None:
             self.cell["text"] += " "
@@ -53,12 +59,14 @@ class HiringTableParser(HTMLParser):
             self.cell["text"] = " ".join(
                 self.cell["text"].split()
             )
+
             self.row.append(self.cell)
             self.cell = None
 
         elif tag == "tr" and self.row is not None:
             if self.row:
                 self.table.append(self.row)
+
             self.row = None
 
         elif tag == "table" and self.table is not None:
@@ -70,27 +78,44 @@ class GitHubHiringScraper(BaseScraper):
     """Extract job listings from public GitHub repositories."""
 
     def fetch(self, url):
-        """Fetch public GitHub HTML without authentication."""
+        """Fetch a public GitHub repository's raw README."""
 
         parsed = urlparse(url)
+        path_parts = parsed.path.strip("/").split("/")
 
         if (
             parsed.scheme != "https"
             or parsed.netloc.lower() != "github.com"
+            or len(path_parts) != 2
+            or not all(
+                re.fullmatch(r"[A-Za-z0-9_.-]+", part)
+                and part not in (".", "..")
+                for part in path_parts
+            )
+            or parsed.query
+            or parsed.fragment
         ):
             raise AccessDeniedError(
-                "Only public HTTPS GitHub URLs are allowed."
+                "A public HTTPS GitHub repository URL is required "
+                "(https://github.com/owner/repository)."
             )
+
+        owner, repository = path_parts
+
+        readme_url = (
+            f"https://raw.githubusercontent.com/"
+            f"{owner}/{repository}/HEAD/README.md"
+        )
 
         try:
             with requests.Session() as session:
                 session.trust_env = False
 
                 response = session.get(
-                    url,
+                    readme_url,
                     headers={
                         "User-Agent": "GitHubHiringScraper/1.0",
-                        "Accept": "text/html",
+                        "Accept": "text/plain, text/html",
                     },
                     timeout=15,
                     allow_redirects=False,
@@ -112,7 +137,8 @@ class GitHubHiringScraper(BaseScraper):
 
                 if response.status_code in (401, 403, 404):
                     raise AccessDeniedError(
-                        "Repository unavailable or access denied."
+                        "Repository README unavailable "
+                        "or access denied."
                     )
 
                 if 300 <= response.status_code < 400:
@@ -121,6 +147,7 @@ class GitHubHiringScraper(BaseScraper):
                     )
 
                 response.raise_for_status()
+
                 return response.text
 
         except requests.exceptions.Timeout as exc:
@@ -132,26 +159,60 @@ class GitHubHiringScraper(BaseScraper):
     def extract_experience(text):
         """Convert experience text into minimum and maximum years."""
 
+        if not isinstance(text, str):
+            return None, None
+
         text = text.lower().strip()
 
-        if re.search(r"\b(fresher|freshers|no experience)\b", text):
+        if not text:
+            return None, None
+
+        if re.fullmatch(
+            r"freshers?|no experience(?: required)?",
+            text,
+        ):
             return 0, 0
 
-        match = re.search(
-            r"(\d+)\s*(?:-|–|—|to)\s*(\d+)", text
-        )
-        if match:
-            return int(match.group(1)), int(match.group(2))
+        unit = r"(?:years?|yrs?)"
+        suffix = r"(?:\s+of experience)?"
 
-        match = re.search(r"(\d+)\s*\+", text)
+        # Experience ranges: 0-2 years, 2 to 4 years.
+        match = re.fullmatch(
+            rf"(\d+)\s*(?:{unit}\s*)?"
+            rf"(?:-|–|—|to)\s*(\d+)"
+            rf"\s*(?:{unit})?{suffix}",
+            text,
+        )
+
+        if match:
+            minimum = int(match.group(1))
+            maximum = int(match.group(2))
+
+            if minimum <= maximum:
+                return minimum, maximum
+
+            return None, None
+
+        # Open-ended experience: 1+ years, 3+ years.
+        match = re.fullmatch(
+            rf"(\d+)\s*\+\s*(?:{unit})?{suffix}",
+            text,
+        )
+
         if match:
             return int(match.group(1)), None
 
-        match = re.search(r"(\d+)", text)
+        # Exact experience: 2 years of experience.
+        match = re.fullmatch(
+            rf"(\d+)\s*(?:{unit})?{suffix}",
+            text,
+        )
+
         if match:
             years = int(match.group(1))
             return years, years
 
+        # Missing or unsupported experience values.
         return None, None
 
     def parse(self, content):
@@ -159,33 +220,53 @@ class GitHubHiringScraper(BaseScraper):
 
         parser = HiringTableParser()
         parser.feed(content)
+        parser.close()
 
         results = []
         found_hiring_table = False
 
         aliases = {
             "organization_name": (
-                "company", "organization", "organisation",
-                "employer", "company name",
+                "company",
+                "organization",
+                "organisation",
+                "employer",
+                "company name",
             ),
             "title": (
-                "role", "title", "job title", "position",
+                "role",
+                "title",
+                "job title",
+                "position",
                 "job role",
             ),
             "description": (
-                "description", "details", "job description",
+                "description",
+                "details",
+                "job description",
             ),
             "location": (
-                "location", "locations", "job location",
+                "location",
+                "locations",
+                "job location",
             ),
             "experience": (
-                "experience", "experience required",
+                "experience",
+                "experience required",
                 "experience (years)",
             ),
             "application": (
-                "apply", "application", "link",
-                "apply link", "application link",
+                "apply",
+                "application",
+                "link",
+                "apply link",
+                "application link",
                 "application/button",
+            ),
+            "status": (
+                "status",
+                "application status",
+                "job status",
             ),
         }
 
@@ -214,39 +295,97 @@ class GitHubHiringScraper(BaseScraper):
 
             found_hiring_table = True
 
+            # Reset company tracking for each hiring table.
+            previous_organization = None
+
             for row in table[1:]:
 
                 def get_cell(field):
                     index = columns.get(field)
+
                     if index is not None and index < len(row):
                         return row[index]
+
                     return {"text": "", "links": []}
 
-                organization = get_cell("organization_name")["text"]
+                organization = get_cell(
+                    "organization_name"
+                )["text"]
+
                 title = get_cell("title")["text"]
+
+                # Some hiring repositories use an arrow to
+                # represent the company from the previous row.
+                if organization in ("↳", "↪", "↑"):
+                    if previous_organization is None:
+                        continue
+
+                    organization = previous_organization
+
+                elif organization:
+                    previous_organization = organization
 
                 if not organization or not title:
                     continue
 
-                description = get_cell("description")["text"]
+                application = get_cell("application")
+                status = get_cell("status")["text"]
+
+                # Skip explicitly closed or expired listings.
+                status_text = " ".join(
+                    (
+                        application["text"],
+                        status,
+                    )
+                ).lower()
+
+                if (
+                    "🔒" in status_text
+                    or "🔒" in title
+                    or re.search(
+                        r"\b(closed|expired|inactive)\b"
+                        r"|no longer accepting",
+                        status_text,
+                    )
+                ):
+                    continue
+
+                description = get_cell(
+                    "description"
+                )["text"]
+
                 location = get_cell("location")["text"]
-                experience = get_cell("experience")["text"]
+
+                experience = get_cell(
+                    "experience"
+                )["text"]
 
                 experience_min, experience_max = (
                     self.extract_experience(experience)
                 )
 
                 links = (
-                    get_cell("application")["links"]
+                    application["links"]
                     or get_cell("title")["links"]
                 )
 
                 source_url = self.base_url
 
-                if links:
-                    candidate = urljoin(self.base_url, links[0])
-                    if urlparse(candidate).scheme in ("http", "https"):
+                for link in links:
+                    candidate = urljoin(
+                        self.base_url + "/",
+                        link,
+                    )
+
+                    parsed_candidate = urlparse(candidate)
+
+                    if (
+                        parsed_candidate.scheme
+                        in ("http", "https")
+                        and parsed_candidate.hostname
+                    ):
                         source_url = candidate
+                        break
 
                 results.append({
                     "organization_name": organization,
