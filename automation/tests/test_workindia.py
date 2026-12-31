@@ -83,3 +83,36 @@ def test_captcha_is_not_bypassed():
 def test_missing_data_raises():
     with pytest.raises(SelectorNotFoundError):
         scraper().parse("<html></html>")
+
+
+@pytest.mark.parametrize(
+    "base_salary",
+    [{"value": 15000, "unitText": "MONTH"}, {"value": {"value": 15000, "unitText": "MONTH"}}],
+)
+def test_single_value_salary(base_salary):
+    [record] = scraper().parse(page(job(baseSalary=base_salary)))
+    assert record["salary_text"] == "₹15000 per month"
+
+
+def test_runs_through_registry(monkeypatch):
+    class Response:
+        status_code = 200
+
+        def __init__(self, url):
+            self.text = "" if url.endswith("robots.txt") else page(job())
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr("requests.get", lambda url, **kwargs: Response(url))
+    monkeypatch.setattr(WorkIndiaScraper, "human_delay", lambda self, *args: None)
+    monkeypatch.setattr(
+        registry,
+        "fetch_enabled_sources",
+        lambda conn: {"workindia": {"status": "healthy", "base_url": "https://www.workindia.in"}},
+    )
+
+    [record] = registry.run_scraper("workindia", conn=object())
+
+    for field in ("title", "company_name", "location", "salary_text", "experience_text", "source_url"):
+        assert record[field]

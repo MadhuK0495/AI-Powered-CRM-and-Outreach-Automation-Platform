@@ -69,7 +69,9 @@ def _location(job: dict) -> str:
 
 def _salary(job: dict) -> str:
     salary = _first(job.get("baseSalary"))
-    value = _first(salary.get("value"))
+    value = salary.get("value")
+    if not isinstance(value, dict):  # a plain number, or min/max on baseSalary itself
+        value = salary if value is None else {"value": value, "unitText": salary.get("unitText", "")}
     low = value.get("minValue", value.get("value"))
     high = value.get("maxValue")
     if low is None:
@@ -80,25 +82,6 @@ def _salary(job: dict) -> str:
     raw = f"{'₹' if currency == 'INR' else currency + ' '}{raw}" + (f" per {unit}" if unit else "")
     result = normalize_salary(raw)
     return result["normalized"] if result else ""
-
-
-def _minimum_years(text: str) -> Optional[float]:
-    """Minimum years required. Handles months, which the normalizer reads as years."""
-    lowered = text.lower()
-    if "month" not in lowered and not re.search(r"\d\.\d", lowered):
-        parsed = normalize_experience(text)
-        return parsed[0] if parsed else None
-
-    first = re.search(r"(\d+(?:\.\d+)?)\s*\+?\s*(year|yr|month)?", lowered)
-    if not first:
-        return None
-    # In "12-18 months" the unit follows the second number.
-    unit = first.group(2) or next(iter(re.findall(r"year|yr|month", lowered[first.end():])), None)
-    value = float(first.group(1))
-    if unit == "month":
-        return value / 12
-    extra = re.match(r"s?\s*(?:and\s*|,\s*)?(\d+)\s*month", lowered[first.end():])
-    return value + int(extra.group(1)) / 12 if extra else value
 
 
 def _experience(job: dict) -> "tuple[str, Optional[float]]":
@@ -112,7 +95,8 @@ def _experience(job: dict) -> "tuple[str, Optional[float]]":
             return f"{months:g} months", months / 12
         req = req.get("description")
     text = _text(req)
-    return text, _minimum_years(text)
+    parsed = normalize_experience(text)
+    return text, parsed[0] if parsed else None
 
 
 class WorkIndiaScraper(BaseScraper):

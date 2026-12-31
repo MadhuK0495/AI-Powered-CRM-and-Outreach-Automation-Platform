@@ -7,9 +7,19 @@ Deterministic rule engine. Unparseable input safely returns None.
 import re
 from typing import Optional, Tuple, Dict, Any
 
-def normalize_experience(raw_text: Optional[str],) -> Optional[Tuple[int, int]]:
+_NUMBER = r"(\d+(?:\.\d+)?)"
+_UNIT = r"(years?|yrs?|months?)?"
+
+
+def _to_years(number: str, unit: Optional[str]) -> float:
+    value = float(number) / 12 if unit and unit.startswith("month") else float(number)
+    return int(value) if value.is_integer() else value
+
+
+def normalize_experience(raw_text: Optional[str]) -> Optional[Tuple[float, float]]:
     """
     Standardizes experience strings into (min_years, max_years).
+    Months are converted to years; part years are kept (18 months -> 1.5).
     Returns None if input is unparseable.
     Never raises an exception.
     """
@@ -21,38 +31,33 @@ def normalize_experience(raw_text: Optional[str],) -> Optional[Tuple[int, int]]:
     if not cleaned:
         return None
 
-    if (
-        "fresher" in cleaned
-        or "no experience" in cleaned
-        or re.fullmatch(r"0\s*(?:yrs?|years?)", cleaned)
-    ):
+    if "fresher" in cleaned or "no experience" in cleaned:
         return 0, 0
 
+    # "1 year 6 months" is a single quantity.
+    cleaned = re.sub(
+        r"(\d+)\s*(?:years?|yrs?)\s*(?:and\s*|,\s*)?(\d+)\s*months?",
+        lambda m: f"{int(m[1]) + int(m[2]) / 12} years",
+        cleaned,
+    )
+
     range_match = re.search(
-        r"(\d+)\s*(?:-|to)\s*(\d+)",
+        rf"{_NUMBER}\s*{_UNIT}\s*(?:-|–|to)\s*{_NUMBER}\s*{_UNIT}",
         cleaned,
     )
 
     if range_match:
-        try:
-            min_exp = int(range_match.group(1))
-            max_exp = int(range_match.group(2))
+        low, low_unit, high, high_unit = range_match.groups()
+        # In "12-18 months" the unit applies to both numbers.
+        minimum = _to_years(low, low_unit or high_unit)
+        maximum = _to_years(high, high_unit)
+        return (minimum, maximum) if minimum <= maximum else None
 
-            if min_exp <= max_exp:
-                return min_exp, max_exp
-
-            return None
-        except (ValueError, TypeError):
-            return None
-
-    single_match = re.search(r"(\d+)", cleaned)
+    single_match = re.search(rf"{_NUMBER}\s*\+?\s*{_UNIT}", cleaned)
 
     if single_match:
-        try:
-            value = int(single_match.group(1))
-            return value, value
-        except (ValueError, TypeError):
-            return None
+        value = _to_years(*single_match.groups())
+        return value, value
 
     return None
 
