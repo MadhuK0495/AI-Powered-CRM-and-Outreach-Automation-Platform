@@ -23,7 +23,7 @@ from automation.scrapers.normalizer import (
     normalize_salary,
 )
 
-LISTING_PATH = "/online-fresher-jobs/"
+LISTING_PATH = "/fresher-jobs-in-india/"
 USER_AGENT = "LeadIntelligenceBot/1.0"
 TIMEOUT_SECONDS = 15
 MAX_ITEMS = 200  # ingest schema limit
@@ -162,9 +162,9 @@ class WorkIndiaScraper(BaseScraper):
             url = urljoin(self.base_url, link)
             usable += 1
             experience_text, min_years = _experience(job)
-            # "1+ years" or "more than 1 year" can mean more than one year, so exclude them.
+            # "1+ years", "at least 1 year" etc. can mean more than one year, so exclude them.
             above = re.search(
-                r"\+|\b(?:more than|over|above|or more|plus)\b", experience_text.lower()
+                r"\+|\b(?:more than|over|above|or more|plus|at least|minimum|min)\b", experience_text.lower()
             )
             if min_years is not None and (min_years > 1 or (above and min_years == 1)):
                 continue

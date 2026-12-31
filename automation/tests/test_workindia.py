@@ -128,7 +128,8 @@ def test_runs_through_registry(monkeypatch):
     "requirement, kept",
     [("more than 1 year", 0), ("over 12 months", 0), ("up to 2 years", 1), ("1+ years", 0), ("12+ months", 0),
      ("1 year or more", 0), ("1 year", 1), ("6+ months", 1),
-     ("at least 1 year", 1), ("minimum 1 year", 1), ("at least 2 years", 0), ("minimum 13 months", 0)],
+     ("at least 1 year", 0), ("minimum 1 year", 0), ("min 1 year", 0), ("at least 12 months", 0),
+     ("at least 6 months", 1), ("minimum 0 years", 1)],
 )
 def test_filters_experience_wording(requirement, kept):
     assert len(scraper().parse(page(job(experienceRequirements=requirement)))) == kept
