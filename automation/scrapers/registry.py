@@ -33,6 +33,8 @@ import psycopg
 
 from automation.scrapers.base import BaseScraper
 from automation.scrapers.sources.github_hiring import GitHubHiringScraper
+from automation.scrapers.sources.workindia import WorkIndiaScraper
+
 logger = logging.getLogger(__name__)
 
 
@@ -48,7 +50,7 @@ _SCRAPER_CLASS_MAP: Dict[str, Optional[Type[BaseScraper]]] = {
     "internshala": None,   # BE-25
     "naukri": None,        # BE-26
     "apna": None,          # BE-27
-    "workindia": None,     # BE-28
+    "workindia": WorkIndiaScraper,  # BE-64
     "shine": None,         # BE-29
     "hackathons": None,    # BE-30
     "college_tpo": None,   # BE-31

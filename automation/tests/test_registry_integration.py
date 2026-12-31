@@ -286,7 +286,8 @@ class TestGetScraperClassWithSeedData:
         All 7 enabled seed sources pass the DB gate and reach
         NotImplementedError (because no scraper class is registered yet).
         """
-        for source_id in _ENABLED_SEED_SOURCE_IDS:
+        pending = {k for k in _ENABLED_SEED_SOURCE_IDS if _SCRAPER_CLASS_MAP[k] is None}
+        for source_id in pending:
             conn = _seed_conn()
             with pytest.raises(NotImplementedError, match="not been implemented yet"):
                 get_scraper_class(source_id, conn=conn)
