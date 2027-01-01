@@ -305,7 +305,7 @@ unchanged and are not populated with fabricated information.
 
 ### Live Extraction Evidence
 
-Verification timestamp: 2027-01-01T10:06:21.826157+00:00
+Verification timestamp: 2027-01-01T10:20:56.405432+00:00
 
 Repository:
 
@@ -349,3 +349,59 @@ The enrichment component should respect provider permissions,
 rate limits, URL validation, and access restrictions. When
 reliable information cannot be obtained, existing missing
 values must be preserved.
+
+### Alternative GitHub Repository Investigation
+
+The public repository `ambicuity/New-Grad-Jobs` was investigated
+on 2027-01-01 as an alternative to SimplifyJobs.
+
+Repository:
+https://github.com/ambicuity/New-Grad-Jobs
+
+Findings:
+
+- The raw README returned HTTP status 200.
+- The README contained Markdown tables but no HTML tables.
+- The current GitHub hiring scraper could not extract supported
+  job tables from this repository.
+- The repository documents an external JSON dataset at
+  https://jobs.riteshrana.engineer/jobs.json.
+- The documented JSON schema includes a description field,
+  but descriptions are unavailable for some providers.
+- The documented schema does not include dedicated minimum
+  or maximum experience fields.
+- Compensation minimum and maximum fields represent salary,
+  not experience requirements.
+- The repository's MIT licence does not cover third-party
+  job postings or employer descriptions.
+
+The live JSON dataset's field coverage was not independently
+verified. No alternative source satisfying all BE-90 fields
+has been established through this investigation.
+
+### Recommended Source-Specific Optional Fields
+
+Retain SimplifyJobs as the configured GitHub hiring repository.
+Subject to reviewer approval, treat description, experience_min,
+and experience_max as optional for this source.
+
+When unavailable:
+
+- description remains an empty string.
+- experience_min remains None (JSON null).
+- experience_max remains None (JSON null).
+
+Downstream components must distinguish unknown experience
+from explicitly stated zero years of experience.
+Missing experience must not be converted to zero or used
+as evidence that a job accepts freshers.
+
+No job descriptions or experience requirements should be
+invented or inferred solely from job titles.
+
+Automatic enrichment or alternative source integration
+requires separate approval, permission verification,
+implementation, and testing.
+
+The final acceptance of these fields as optional remains
+subject to reviewer approval.
