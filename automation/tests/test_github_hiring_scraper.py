@@ -355,3 +355,110 @@ def test_closed_jobs_are_skipped(scraper):
         jobs[0]["source_url"]
         == "https://example.com/apply"
     )
+    # ---------------------------------------------------------
+# Missing source fields regression tests - PR #7 review
+# ---------------------------------------------------------
+
+
+@pytest.fixture
+def simplifyjobs_html():
+    return """
+    <table>
+        <tr>
+            <th>Company</th>
+            <th>Role</th>
+            <th>Location</th>
+            <th>Application</th>
+            <th>Age</th>
+        </tr>
+        <tr>
+            <td>Achievers</td>
+            <td>Junior Software Engineer</td>
+            <td>Toronto, ON, Canada</td>
+            <td>
+                <a href="https://jobs.lever.co/example/job/apply">
+                    Apply
+                </a>
+            </td>
+            <td>2d</td>
+        </tr>
+        <tr>
+            <td>Loop</td>
+            <td>AI Software Engineer New Grad</td>
+            <td>SF</td>
+            <td>
+                <a href="https://example.com/jobs/2">
+                    Apply
+                </a>
+            </td>
+            <td>1d</td>
+        </tr>
+    </table>
+    """
+
+
+def test_missing_description_is_preserved(
+    scraper, simplifyjobs_html
+):
+    jobs = scraper.parse(simplifyjobs_html)
+
+    assert len(jobs) == 2
+
+    for job in jobs:
+        assert job["description"] == ""
+
+
+def test_missing_experience_is_preserved(
+    scraper, simplifyjobs_html
+):
+    jobs = scraper.parse(simplifyjobs_html)
+
+    assert len(jobs) == 2
+
+    for job in jobs:
+        assert job["experience_min"] is None
+        assert job["experience_max"] is None
+
+
+def test_experience_is_not_inferred_from_job_title(
+    scraper, simplifyjobs_html
+):
+    jobs = scraper.parse(simplifyjobs_html)
+
+    assert len(jobs) == 2
+
+    assert jobs[0]["title"] == "Junior Software Engineer"
+    assert jobs[0]["experience_min"] is None
+    assert jobs[0]["experience_max"] is None
+
+    assert jobs[1]["title"] == (
+        "AI Software Engineer New Grad"
+    )
+    assert jobs[1]["experience_min"] is None
+    assert jobs[1]["experience_max"] is None
+
+
+def test_missing_fields_do_not_trigger_external_requests(
+    scraper, simplifyjobs_html
+):
+    with patch("requests.Session.get") as mock_get:
+        with patch("requests.get") as mock_requests_get:
+            jobs = scraper.parse(simplifyjobs_html)
+
+            mock_get.assert_not_called()
+            mock_requests_get.assert_not_called()
+
+    assert len(jobs) == 2
+
+    assert jobs[0] == {
+        "organization_name": "Achievers",
+        "title": "Junior Software Engineer",
+        "description": "",
+        "experience_min": None,
+        "experience_max": None,
+        "location": "Toronto, ON, Canada",
+        "source_url": (
+            "https://jobs.lever.co/example/job/apply"
+        ),
+        "source_name": "github_hiring",
+    }

@@ -229,10 +229,123 @@ while preserving custom repository URLs and existing enabled status.
 
 ### Verification
 
-- GitHub hiring scraper: 38 tests passed.
-- Automation test suite: 200 passed, 44 skipped.
+- GitHub hiring scraper: 42 tests passed.
+- Automation test suite: 204 passed, 44 skipped.
 - No test failures.
-- Live repository extraction: 632 job listings extracted.
-- Invalid company symbols: 0 detected.
+- Initial live repository extraction: 632 job listings.
+- Latest live repository extraction: 628 job listings
+  (2027-01-01).
+- Invalid company symbols: 0 detected in the initial verification.
 - PostgreSQL integration tests remain unverified because the
   local database environment is unavailable.
+- Four additional regression tests verify missing-field
+  preservation, prevention of fabricated experience values,
+  and absence of external HTTP requests during parsing.
+- Live extraction evidence is available in
+  [BE-90 Live Extraction Evidence](evidence/be90_live_extraction.json).
+
+### Source Data Limitations
+
+The configured SimplifyJobs README provides Company, Role,
+Location, Application, and Age columns. It does not provide
+dedicated job description or experience columns.
+
+When these fields are unavailable, the scraper preserves:
+
+- `description`: empty string (`""`).
+- `experience_min`: `None` (JSON `null`).
+- `experience_max`: `None` (JSON `null`).
+
+Missing experience values must not be interpreted as zero years.
+The scraper does not infer experience from job titles or invent
+job descriptions.
+
+### Linked Job Description Investigation
+
+A manual feasibility investigation was performed on the Achievers
+Junior Software Engineer listing hosted by Lever.
+
+Job details URL:
+
+https://jobs.lever.co/achievers/fce30ae7-2bfc-4853-862b-fe6ab337feed
+
+The investigation confirmed:
+
+- HTTP response status: 200.
+- One schema.org JobPosting JSON-LD block was available.
+- Extracted plain-text description length: 7,066 characters.
+- The qualifications section explicitly states 0-3 years of
+  professional software development experience.
+- The introductory section also mentions under 3 years of
+  experience, which demonstrates the need for careful interpretation.
+
+This confirms that enrichment is technically feasible for this
+specific listing. Reliable extraction across all external job
+providers has not been established.
+
+### External Source Compliance
+
+The project requires approved sources only and compliance with
+robots.txt and applicable terms of service.
+
+Lever robots.txt was inspected and allows general crawling with
+a crawl delay of one second, subject to its content-use signals.
+This alone does not establish permission to collect and store
+full job descriptions.
+
+Lever is not separately registered in the current approved-source
+registry or database seed configuration.
+
+Automatic external job-page enrichment is therefore not implemented
+as part of BE-90. It requires explicit source approval, verification
+of provider terms, and provider-specific extraction tests.
+
+Until approved enrichment is available, missing fields remain
+unchanged and are not populated with fabricated information.
+
+### Live Extraction Evidence
+
+Verification timestamp: 2027-01-01T10:06:21.826157+00:00
+
+Repository:
+
+https://github.com/SimplifyJobs/New-Grad-Positions
+
+| Metric | Result |
+| --- | ---: |
+| Original live extraction | 632 |
+| Subsequent live extraction | 627 |
+| Latest live extraction | 628 |
+| Missing descriptions | 628 |
+| Missing minimum experience | 628 |
+| Missing maximum experience | 628 |
+
+Listing counts are point-in-time observations because the
+repository is regularly updated.
+
+#### Sample Extracted Records
+
+| Company | Job title | Location | Description | Min experience | Max experience |
+| --- | --- | --- | --- | --- | --- |
+| Phenom People | Product Development Engineer 1 - AI-Native | Horsham, PA | Empty | null | null |
+| Achievers | Junior Software Engineer | Toronto, ON, Canada | Empty | null | null |
+| Loop | AI Software Engineer New Grad | SF | Empty | null | null |
+| Loop | AI Software Engineer New Grad | Chicago, IL | Empty | null | null |
+| Loop | AI Software Engineer New Grad | NYC | Empty | null | null |
+
+All five sample records contain application URLs and the source
+name `github_hiring`.
+
+The missing description and experience values reflect actual
+source limitations rather than fabricated or assumed data.
+
+### Future Enrichment
+
+Once external providers are explicitly approved, a separate
+enrichment component may retrieve job details using structured
+JobPosting JSON-LD where available.
+
+The enrichment component should respect provider permissions,
+rate limits, URL validation, and access restrictions. When
+reliable information cannot be obtained, existing missing
+values must be preserved.
